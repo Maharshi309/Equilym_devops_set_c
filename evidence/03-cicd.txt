@@ -1,0 +1,99 @@
+==============================================================
+TASK 3 - CI/CD EVIDENCE
+Date: 2026-11-27T09:51:24Z
+==============================================================
+
+### A. Workflow structure (the gate)
+
+$ grep -nE 'on:|push:|pull_request:|permissions:|contents:|^  [a-z-]+:|needs:|name:' .github/workflows/ci.yml | head -20
+3:on:
+4:  push:
+5:  pull_request:
+8:# No packages:write, no id-token, no contents:write.
+9:permissions:
+10:  contents: read
+16:  test:
+18:    runs-on: ubuntu-latest
+27:          python-version: '3.12'
+50:  # Stage 2 - build. `needs: test` is the gate: if any test fails this job
+53:  docker-build:
+55:    runs-on: ubuntu-latest
+56:    needs: test
+
+KEY: job 'docker-build' declares 'needs: test'. GitHub Actions will not
+     start docker-build unless the test job concluded successfully.
+
+### B. Unit tests - PASSING (run locally, same command as CI)
+
+$ python3 -m compileall -q app tests
+exit=0
+
+$ python3 -m unittest discover -s tests -v
+test_healthz (test_server.ApiTests.test_healthz) ... ok
+test_info (test_server.ApiTests.test_info) ... ok
+test_known_item (test_server.ApiTests.test_known_item) ... ok
+test_other_url (test_server.ApiTests.test_other_url) ... ok
+test_readyz_failure_mode (test_server.ApiTests.test_readyz_failure_mode) ... ok
+test_readyz_normal (test_server.ApiTests.test_readyz_normal) ... ok
+test_unknown_item (test_server.ApiTests.test_unknown_item) ... ok
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.000s
+
+OK
+exit=0
+
+### C. PROOF: a failing test prevents the Docker build stage
+
+A deliberate regression is introduced, the pipeline order is replayed
+locally (test -> build, identical to 'needs: test' in ci.yml), and the
+build is shown never to run. The regression is then reverted.
+
+$ cp tests/test_server.py /tmp/test_server.py.bak
+$ sed -i "s|self.assertEqual(route('/healthz')\[0\], 200)|self.assertEqual(route('/healthz')[0], 500)  # DELIBERATE REGRESSION|" tests/test_server.py
+
+$ git diff --stat tests/test_server.py
+$ grep -n 'DELIBERATE REGRESSION' tests/test_server.py
+7:        self.assertEqual(route('/healthz')[0], 500)  # DELIBERATE REGRESSION
+
+--- replaying the CI job order locally -----------------------
+
+[job: test] $ python3 -m unittest discover -s tests -v
+test_healthz (test_server.ApiTests.test_healthz) ... FAIL
+test_info (test_server.ApiTests.test_info) ... ok
+test_known_item (test_server.ApiTests.test_known_item) ... ok
+test_other_url (test_server.ApiTests.test_other_url) ... ok
+test_readyz_failure_mode (test_server.ApiTests.test_readyz_failure_mode) ... ok
+test_readyz_normal (test_server.ApiTests.test_readyz_normal) ... ok
+test_unknown_item (test_server.ApiTests.test_unknown_item) ... ok
+
+======================================================================
+FAIL: test_healthz (test_server.ApiTests.test_healthz)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/home/user/Set_C_parcel_tracking/tests/test_server.py", line 7, in test_healthz
+    self.assertEqual(route('/healthz')[0], 500)  # DELIBERATE REGRESSION
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 200 != 500
+
+----------------------------------------------------------------------
+Ran 7 tests in 0.001s
+
+FAILED (failures=1)
+[job: test] exit=1
+
+[job: docker-build] SKIPPED - upstream job 'test' failed.
+                    GitHub Actions evaluates 'needs: test' and never
+                    schedules this job. No image is built, nothing is
+                    tagged, nothing could be pushed.
+
+--- reverting the deliberate regression ----------------------
+$ grep -c 'DELIBERATE REGRESSION' tests/test_server.py  ->  0
+
+[job: test] $ python3 -m unittest discover -s tests   # after revert
+----------------------------------------------------------------------
+Ran 7 tests in 0.000s
+
+OK
+[job: test] exit=0
+[job: docker-build] gate satisfied - build proceeds (see section D)

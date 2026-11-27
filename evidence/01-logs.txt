@@ -1,0 +1,81 @@
+==============================================================
+TASK 1 - LINUX LOG ANALYSIS AND TROUBLESHOOTING EVIDENCE
+Date: 2026-11-27T09:50:50Z
+Log fixture: logs/access.log
+Line format: <ISO8601> <STATUS> <METHOD> <URL> duration_ms=<N>
+==============================================================
+
+### A. Raw Linux one-liners (as required by the assignment)
+
+$ wc -l < logs/access.log                       # total requests
+24
+
+$ awk '$2 ~ /^4/ {n++} END {print n+0}' logs/access.log    # HTTP 4xx
+4
+
+$ awk '$2 ~ /^5/ {n++} END {print n+0}' logs/access.log    # HTTP 5xx
+2
+
+$ awk '{split($4,a,"?"); print a[1]}' logs/access.log | sort | uniq -c | sort -rn | head -3
+      8 /healthz
+      6 /api/tracking
+      5 /readyz
+
+$ awk '{print $2}' logs/access.log | sort | uniq -c | sort -rn   # full status breakdown
+     18 200
+      4 404
+      2 503
+
+$ awk '$2 ~ /^5/ {n++} END {printf "5xx rate = %.2f%%\n", (n*100)/NR}' logs/access.log
+5xx rate = 8.33%
+
+RESULTS: 24 total requests | 18 x 2xx | 4 x 4xx | 2 x 5xx | 5xx rate 8.33%
+Top 3 routes: /healthz (8), /api/tracking (6), /readyz (5)
+
+### B. scripts/analyze_logs.sh - happy path
+
+$ ./scripts/analyze_logs.sh logs/access.log
+Access log analysis: logs/access.log
+======================================================
+Total requests : 24
+HTTP 2xx       : 18
+HTTP 3xx       : 0
+HTTP 4xx       : 4  (16.67%)
+HTTP 5xx       : 2  (8.33%)
+
+HTTP 5xx error rate: 8.33%
+
+Top 3 routes (query strings removed, so /api/tracking?id=A and
+?id=B are counted as the same route):
+------------------------------------------------------
+  /healthz                       8 requests
+  /api/tracking                  6 requests
+  /readyz                        5 requests
+
+Status code breakdown:
+------------------------------------------------------
+  HTTP 200    18 requests
+  HTTP 404    4 requests
+  HTTP 503    2 requests
+exit=0
+
+### C. scripts/analyze_logs.sh - error handling
+
+$ ./scripts/analyze_logs.sh /does/not/exist.log
+ERROR: log file not found: /does/not/exist.log
+exit=1  <-- REQUIRED non-zero exit for a missing file
+
+$ ./scripts/analyze_logs.sh          # no argument
+ERROR: exactly one argument is required.
+Usage: analyze_logs.sh <path-to-access.log>
+
+Prints total requests, status-class counts, the HTTP 5xx error rate and the
+top 3 most frequently requested routes.
+exit=2  <-- non-zero exit for wrong usage
+
+$ ./scripts/analyze_logs.sh /etc     # a directory, not a file
+ERROR: not a regular file: /etc
+exit=1  <-- non-zero exit, not a regular file
+
+$ bash -n scripts/analyze_logs.sh    # syntax check
+exit=0
