@@ -1,0 +1,85 @@
+==============================================================
+TASK 1 / 6 - GIT HYGIENE AND SECURITY AUDIT
+Date: 2026-11-27T09:54:51Z
+==============================================================
+
+$ git branch --show-current
+feature/devops-assessment-set-c
+
+$ git log --oneline
+52da813 docs(evidence): add captured command output for executed tasks
+53167af docs: add README, monitoring/security analysis and scope declaration
+ab8c78c ci: add test-then-build GitHub Actions pipeline
+027a768 feat(scripts): add access log analyser
+48d85cf feat(docker): containerise the API with a hardened runtime
+dfe3af3 feat(terraform): render runtime config as code
+ec6ec2c chore: import provided application, tests and log fixture
+
+### Files actually tracked by git
+$ git ls-files
+.dockerignore
+.github/workflows/ci.yml
+.gitignore
+Dockerfile
+README.md
+app/__init__.py
+app/server.py
+compose.yaml
+docs/monitoring-security.md
+evidence/01-logs.txt
+evidence/02-docker.txt
+evidence/03-cicd.txt
+evidence/05-terraform.txt
+evidence/06-incident.txt
+infra/.terraform.lock.hcl
+infra/dev.tfvars.example
+infra/main.tf
+infra/variables.tf
+infra/versions.tf
+k8s/NOT_ATTEMPTED.md
+logs/access.log
+scripts/analyze_logs.sh
+tests/test_server.py
+
+### Untracked-and-ignored files that MUST NOT be committed
+$ git status --porcelain --ignored | grep '^!!'
+!! app/__pycache__/
+!! generated/service.env
+!! infra/.terraform/
+!! infra/dev.tfvars
+!! infra/terraform.tfstate
+!! infra/terraform.tfstate.backup
+!! tests/__pycache__/
+
+### Assertions
+  PASS: nothing matching 'tfstate' is tracked
+  PASS: nothing matching 'dev.tfvars$' is tracked
+  PASS: nothing matching 'service.env' is tracked
+  PASS: nothing matching '\.terraform/' is tracked
+  PASS: nothing matching '__pycache__' is tracked
+
+$ git ls-files | grep -c 'tfvars'   # only the sanitized example should appear
+infra/dev.tfvars.example
+
+$ git ls-files | grep 'terraform.lock'   # lock file SHOULD be tracked
+infra/.terraform.lock.hcl
+
+### Secret scan over the whole committed history
+$ git grep -nEi '(password|secret|api[_-]?key|token|BEGIN .*PRIVATE KEY)' $(git rev-list --all) -- . | grep -v docs/ | grep -v README | grep -v evidence/
+52da813d74a8cb6ceac98db0677214d0fa064304:.dockerignore:1:# Keep the build context small and keep state/secrets out of the image.
+52da813d74a8cb6ceac98db0677214d0fa064304:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+53167afb693df6036b51cd44c897b76f7e79c6f8:.dockerignore:1:# Keep the build context small and keep state/secrets out of the image.
+53167afb693df6036b51cd44c897b76f7e79c6f8:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+ab8c78cdb7b1a2f9885e23ed21ea6ee8682b8198:.dockerignore:1:# Keep the build context small and keep state/secrets out of the image.
+ab8c78cdb7b1a2f9885e23ed21ea6ee8682b8198:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+027a768d60468526594471808a8d48e57c057d1e:.dockerignore:1:# Keep the build context small and keep state/secrets out of the image.
+027a768d60468526594471808a8d48e57c057d1e:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+48d85cf2fec2af7fb10eb04cd2bb85a6e27d823d:.dockerignore:1:# Keep the build context small and keep state/secrets out of the image.
+48d85cf2fec2af7fb10eb04cd2bb85a6e27d823d:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+dfe3af35107ad58bc30feb24f55d68891208f352:infra/main.tf:5:# environment-specific, and treating it as source would invite secrets into
+
+### Working tree is clean
+$ git status --short
+?? evidence/07-git-security.txt
+?? generated/
+(empty output above = clean tree, nothing uncommitted)

@@ -97,3 +97,49 @@ Ran 7 tests in 0.000s
 OK
 [job: test] exit=0
 [job: docker-build] gate satisfied - build proceeds (see section D)
+
+### D. Commit-derived image tag (mirrors the docker-build job)
+
+$ GITHUB_SHA=$(git rev-parse HEAD); echo "tag=parcel-tracking:${GITHUB_SHA::7}"
+tag=parcel-tracking:52da813     (full SHA 52da813d74a8cb6ceac98db0677214d0fa064304)
+
+$ docker build --tag parcel-tracking:52da813 .
+#11 exporting layers 0.1s done
+#11 exporting manifest sha256:f121aca04744fadd8406c23081a544a580157a154f7ca1914db9a9895a635d59 done
+#11 exporting config sha256:9de727cd3b8afb8393df585aa31d33477167059a1eb9770316a06446d18cb8db done
+#11 exporting attestation manifest sha256:22d67d4c3535677eb5d1ce3d647fbcefa7910d854ac65433851c0c4f10cee8f5 done
+#11 exporting manifest list sha256:5b3d870e462b099ff4b1441527cc81bcbf45c9a1f32b7a329d057508d4fa3a6a done
+#11 naming to docker.io/library/parcel-tracking:52da813 done
+#11 unpacking to docker.io/library/parcel-tracking:52da813 0.0s done
+#11 DONE 0.1s
+
+$ docker images parcel-tracking --format 'table {{.Repository}}:{{.Tag}}\t{{.ID}}\t{{.Size}}'
+REPOSITORY:TAG            IMAGE ID       SIZE
+parcel-tracking:52da813   5b3d870e462b   177MB
+parcel-tracking:local     75aa8d5d8814   177MB
+
+--- the build-job verification steps, run against that exact tag ---
+$ docker run -d --name ci-check -p 127.0.0.1:8080:8080 -e APP_ENV=ci ... parcel-tracking:52da813
+service responded after 2s
+$ curl -fsS http://127.0.0.1:8080/healthz
+{"status": "alive"}
+$ curl -fsS http://127.0.0.1:8080/readyz
+{"status": "ready"}
+$ curl -fsS http://127.0.0.1:8080/info
+{"app": "parcel-tracking", "environment": "ci"}
+$ curl -fsS 'http://127.0.0.1:8080/api/tracking?tracking_id=PKG-101'
+{"tracking_id": "PKG-101", "status": "in_transit"}
+
+$ docker exec ci-check id -un   # non-root assertion from the CI job
+appuser
+PASS: container user is 'appuser', not root
+
+$ docker rm -f ci-check
+ci-check
+
+==============================================================
+CI PIPELINE SEMANTICS VERIFIED LOCALLY.
+NOT EXECUTED: a live run on GitHub-hosted runners. No remote was
+pushed to during this assessment. Push the branch to GitHub to
+produce real Actions run output.
+==============================================================
