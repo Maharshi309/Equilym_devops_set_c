@@ -1,0 +1,46 @@
+# One application service for the Parcel Tracking Status API.
+#
+#   docker compose up --build -d
+#
+# Runtime configuration comes from generated/service.env, which is rendered by
+# Terraform (see infra/). Run `terraform apply` before `docker compose up`.
+
+services:
+  tracking-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: parcel-tracking:local
+    container_name: parcel-tracking
+
+    # Terraform-generated configuration. Not committed to git.
+    env_file:
+      - generated/service.env
+
+    # Bound to loopback only: the service is not exposed on the host's
+    # external interfaces.
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    restart: unless-stopped
+
+    # --- hardening -------------------------------------------------------
+    read_only: true              # immutable root filesystem
+    tmpfs:
+      - /tmp:size=16m,mode=1777  # the only writable path
+    cap_drop:
+      - ALL                      # no Linux capabilities required
+    security_opt:
+      - no-new-privileges:true   # block setuid privilege escalation
+    # ---------------------------------------------------------------------
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os,sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:'+os.environ.get('PORT','8080')+'/healthz', timeout=2).status==200 else 1)"
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s

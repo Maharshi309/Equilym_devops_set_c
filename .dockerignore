@@ -1,0 +1,37 @@
+# Keep the build context small and keep state/secrets out of the image.
+.git
+.github
+.gitignore
+
+# Terraform working files and state - never belongs in an image
+.terraform
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+infra/
+*.tfvars
+
+# Generated runtime configuration is injected at run time via env_file,
+# it must not be baked into the image layers.
+generated/
+
+# Not needed at run time
+tests/
+logs/
+scripts/
+evidence/
+docs/
+k8s/
+README.md
+README_START_HERE.md
+compose.yaml
+
+# Python / editor noise
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+*.log
+.DS_Store
