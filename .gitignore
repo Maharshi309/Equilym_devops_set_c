@@ -1,0 +1,53 @@
+# ---------------------------------------------------------------------
+# Terraform
+# ---------------------------------------------------------------------
+# State can contain resolved values and must never reach version control.
+*.tfstate
+*.tfstate.*
+.terraform/
+crash.log
+crash.*.log
+
+# Real variable files may carry environment-specific or sensitive values.
+# The committed example is explicitly re-included below.
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# NOTE: .terraform.lock.hcl is intentionally NOT ignored. Committing the
+# provider lock file pins provider versions and hashes for reproducible,
+# verifiable builds.
+
+# ---------------------------------------------------------------------
+# Generated runtime configuration
+# ---------------------------------------------------------------------
+# Rendered by Terraform, consumed by Compose at run time. Build output,
+# not source - and the natural place for a secret to leak from.
+generated/service.env
+.env
+*.env
+!*.env.example
+
+# ---------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# ---------------------------------------------------------------------
+# Evidence
+# ---------------------------------------------------------------------
+# Raw captured runtime logs are ignored; the curated, sanitized assessment
+# transcripts are committed as evidence/*.txt and are required deliverables.
+evidence/*.log
+
+# ---------------------------------------------------------------------
+# Editor / OS noise
+# ---------------------------------------------------------------------
+.DS_Store
+*.swp
+.idea/
+.vscode/
