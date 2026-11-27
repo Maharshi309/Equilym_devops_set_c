@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Least privilege: the workflow only ever reads the repository.
+# No packages:write, no id-token, no contents:write.
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------------
+  # Stage 1 - quality gate. Must pass before anything is built.
+  # ---------------------------------------------------------------------
+  test:
+    name: Syntax checks and unit tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python syntax check
+        run: python -m compileall -q app tests
+
+      - name: Shell syntax check
+        run: bash -n scripts/analyze_logs.sh
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Smoke test the log analyser
+        run: |
+          chmod +x scripts/analyze_logs.sh
+          ./scripts/analyze_logs.sh logs/access.log
+          # The script must exit non-zero when the log file is absent.
+          if ./scripts/analyze_logs.sh /no/such/file.log; then
+            echo "::error::analyze_logs.sh exited 0 for a missing file"
+            exit 1
+          fi
+          echo "analyze_logs.sh correctly failed on a missing file"
+
+  # ---------------------------------------------------------------------
+  # Stage 2 - build. `needs: test` is the gate: if any test fails this job
+  # never starts, so a failing test cannot produce an image.
+  # ---------------------------------------------------------------------
+  docker-build:
+    name: Build Docker image
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Derive image tag from commit SHA
+        id: meta
+        run: echo "tag=parcel-tracking:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        run: docker build --tag '${{ steps.meta.outputs.tag }}' .
+
+      - name: Verify the image runs and answers /healthz
+        run: |
+          docker run -d --name ci-check -p 127.0.0.1:8080:8080 \
+            -e APP_NAME=parcel-tracking -e APP_ENV=ci -e PORT=8080 -e FAIL_MODE=0 \
+            '${{ steps.meta.outputs.tag }}'
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:8080/healthz > /dev/null 2>&1; then
+              echo "service responded after ${i}s"
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/readyz
+          curl -fsS 'http://127.0.0.1:8080/api/tracking?tracking_id=PKG-101'
+
+      - name: Verify the container does not run as root
+        run: |
+          user=$(docker exec ci-check id -un)
+          echo "container user: ${user}"
+          if [ "${user}" = "root" ]; then
+            echo "::error::container is running as root"
+            exit 1
+          fi
+
+      - name: Tear down
+        if: always()
+        run: docker rm -f ci-check || true
+
+      - name: Summary
+        run: |
+          echo "Built and verified image: ${{ steps.meta.outputs.tag }}" >> "$GITHUB_STEP_SUMMARY"
